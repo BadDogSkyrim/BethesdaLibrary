@@ -33,10 +33,14 @@ HKX files contain skeleton hierarchies and compressed animation data for Bethesd
       - [Tunable tolerance](#tunable-tolerance)
       - [Re-export compounding](#re-export-compounding)
       - [Best practice](#best-practice)
+      - [Other compression formats](#other-compression-formats)
     - [Annotation Tracks](#annotation-tracks)
     - [Animation Blending](#animation-blending)
+    - [Root Motion](#root-motion)
+    - [Paired Animations and Sync Offsets](#paired-animations-and-sync-offsets)
   - [`FO4` Fallout 4 Differences](#fo4-fallout-4-differences)
     - [64-bit Havok](#64-bit-havok)
+    - [Bone Name Case Mismatch](#bone-name-case-mismatch)
     - [FaceBones System](#facebones-system)
     - [Skin Bones](#skin-bones)
   - [Tools](#tools)
@@ -48,8 +52,8 @@ HKX files contain skeleton hierarchies and compressed animation data for Bethesd
   - [Workflow Tips](#workflow-tips)
     - [Creating Custom Skeletons](#creating-custom-skeletons)
     - [Creating Animations](#creating-animations)
-    - [Converting LE → SE](#converting-le--se)
-    - [Converting LE/SE → FO4](#converting-lese--fo4)
+    - [Converting LE ↔ SE](#converting-le--se)
+    - [Converting LE/SE ↔ FO4](#converting-lese--fo4)
   - [Common Issues](#common-issues)
     - [Animation Not Playing](#animation-not-playing)
     - [Animation Jittery/Broken](#animation-jitterybroken)
@@ -382,7 +386,7 @@ The Havok Content Tools exporter fits a B-spline through the source animation cu
 
 Original keyframes are not preserved anywhere in the file. High-frequency wiggle that doesn't fit the spline is smoothed away.
 
-(Other Havok formats, like `hkaInterleavedUncompressedAnimation`, *can* preserve frame-aligned data. Skyrim and Fallout 4 don't use them — every animation HKX in those games is `hkaSplineCompressedAnimation`.)
+Spline compression is the dominant format, but not the only one — see [Other compression formats](#other-compression-formats) below.
 
 #### Bit quantization (additional loss)
 
@@ -445,6 +449,16 @@ Keep original source files (FBX, Blender) and treat HKX as a build artifact, not
 
 [^havok-fidelity-thread]: [How to avoid visible animation fidelity loss when exporting with Havok content tools? — Nexus Mods forums](https://forums.nexusmods.com/topic/13478686-how-to-avoid-visible-animation-fidelity-loss-when-exporting-with-havok-content-tools/)
 
+#### Other compression formats
+
+Spline compression (`hkaSplineCompressedAnimation`) is the dominant format — about 7,500 of FO4's ~8,300 character animations use it, and it covers nearly all of Skyrim's. Two other formats appear in vanilla data:
+
+**`hkaInterleavedUncompressedAnimation`** stores one full-precision `hkQsTransform` (translation + quaternion + scale, 48 bytes) per bone per frame, laid out frame-major. No fitting, no quantization — the source keyframes survive exactly. `[Skyrim]` A small number of vanilla Skyrim animations use this format. `[FO4]` FO4's `hk_2014` packfiles have no class entry for interleaved; FO4 interleaved files don't exist in vanilla.
+
+**`hkaLosslessCompressedAnimation`** `[FO4]` stores per-bone tracks as frame-major arrays of 16-bit values: two bytes per rotation component (encoding is `(offset << 2) | type`, where type selects static/linear/spline), four `uint16` per translation and scale component. About 980 vanilla FO4 animations use lossless — almost all first-person weapon idles and additive overlays under `_1stPerson/`. These files also carry embedded `hkClass` metadata blocks in their `__data__` section (the class definitions live inline, not just in `__classnames__`).
+
+The compression format is a property of the `hkaAnimationBinding` → animation object, not of the file. A skeleton HKX that also bundles an animation (rare) can mix formats.
+
 ### Annotation Tracks
 
 Annotations mark specific events in animations.
@@ -461,80 +475,94 @@ Annotations mark specific events in animations.
 
 ### Animation Blending
 
-Game blends multiple animations at runtime.
+The engine blends multiple animations at runtime. The behavior graph controls which animations are active and how they combine.
 
-**Blend types:**
-- Additive (add on top of base)
-- Override (replace base)
-- Partial (specific bones only, e.g., upper body aim)
+**Blend modes:**
 
-**Blend weight:** 0.0-1.0 (how much each animation contributes)
+- **Normal (override):** The animation replaces the base pose for each bone it affects. Multiple normal animations blend by weighted interpolation.
+- **Additive:** The animation's keys are deltas from the rest pose, layered on top of whatever is already playing. The engine adds the delta to the current pose rather than replacing it. Additive animations are used for weapon recoil, turret sweep, pip-boy overlays, and other effects that layer on locomotion.
 
-**Transition:** Smooth blend from one animation to another over time.
+The blend mode is stored in the `hkaAnimationBinding.blendHint` field:
+
+| Value | Meaning |
+|---|---|
+| 0 | `NORMAL` — keys are absolute poses |
+| 1 | `ADDITIVE` — keys are rest-pose deltas |
+| 2 | `ADDITIVE_DEPRECATED` — `[FO4]` older additive encoding; 88 vanilla FO4 files use this |
+
+`[FO4]` About 690 vanilla FO4 character animations are additive (blendHint 1), and 88 use the deprecated form (blendHint 2). Additive keys store frame 0 as identity (zero delta from rest); subsequent frames store the cumulative offset.
+
+**Partial animations:**
+
+An animation that drives only a subset of the skeleton's bones is called partial. The `hkaAnimationBinding.transformTrackToBoneIndices` array maps each track in the animation to a bone index in the skeleton. When this array has fewer entries than the skeleton has bones, the missing bones are unaffected — the engine leaves them at whatever pose the base animation provides.
+
+`[Skyrim]` About 157 vanilla Skyrim animations are partial (auxbones: tails, wings, facial overlays). `[FO4]` Partial and additive are independent flags. A weapon-fire animation can be both additive (deltas, not absolute poses) and partial (only the weapon-hand bones).
+
+**Blend weight:** 0.0–1.0 (how much each animation contributes).
+
+**Transition:** The behavior graph smoothly blends from one animation to another over a configurable transition time.
+
+### Root Motion
+
+Some animations move the actor through the world — walking forward, turning in place, climbing stairs. The per-frame displacement is stored in an `hkaDefaultAnimatedReferenceFrame` object bundled alongside the animation. Each frame records `(x, y, z, yaw)` in the actor's local space; the engine extracts this motion from the animation and applies it as world-space translation and rotation.
+
+About 3,800 of FO4's ~8,300 vanilla character animations carry a reference frame. `[Skyrim]` Skyrim uses the same mechanism for dragon flight root motion and a handful of other animations.
+
+The reference frame is **extracted** motion — the `Root` bone's own track in the animation is static (identity or near-identity). At runtime the engine adds the reference frame's displacement to the actor's world position each frame, then plays the remaining bone animation on top. An animation without a reference frame plays in place; the engine moves the actor by other means (AI pathing, physics).
+
+`[FO4]` Three vanilla FO4 `Stand_to_Run_L180` files contain reference frame samples exceeding 100,000 units — likely authoring errors. They play in game (the engine clamps or ignores outliers), but tools reading the data should be prepared for them.
+
+### Paired Animations and Sync Offsets
+
+A paired animation is two separate HKX files that play simultaneously on two actors — a kill move where an attacker and victim are choreographed together. Each file is a normal animation; the pairing is established by the behavior graph, not by any link inside the HKX.
+
+Some paired animation files carry an `hkSimpleLocalFrame` object named `"SyncAnimOffset"`. The local frame holds a 4×4 transform matrix (column-major; only translation and yaw rotation are used in practice). In FO4, 187 vanilla paired animation files have a sync offset; the rest have none.
+
+**The engine does not use the sync offset for actor positioning at runtime.** The behavior graph and AI packages place paired actors at their scene reference points. Verified by exporting a paired animation with a deliberately altered sync offset: the game played the animation identically regardless of the offset values in the file. The sync offset is authoring metadata — likely used by the Creation Kit's animation preview — preserved for tool fidelity.
+
+Typical values: the attacker's file has a near-zero offset (identity), and the victim's file carries the relative position and facing angle. Vanilla yaw values are 0° or 180° in most files; a few have intermediate angles.
 
 ## `FO4` Fallout 4 Differences
 
 ### 64-bit Havok
 
-**hk_2014.1.0-r1:** Updated Havok version
+FO4 uses `hk_2014.1.0-r1` with 8-byte pointers, two magic words in the header, a padding block at offset 0x40, and 6 global fixups (versus 5 in Skyrim SE). LE/SE HKX files are not loadable in FO4 without conversion, and FO4 files are not loadable in Skyrim.
 
-**Changes:**
-- 64-bit pointers (incompatible with LE/SE)
-- Updated compression
-- Slightly different binary structure
+The `__types__` section is populated in `hk_2014` (empty in `hk_2010`). `hkaAnimationContainer` has a 16-byte base-class prefix in `hk_2014`; `hk_2010` has none. `hkRootLevelContainer` (the top-level object) carries its `namedVariants` in the same structure but with wider pointer fields.
 
-**Conversion:** Use Havok Content Tools or community converters (hkxpack).
+### Bone Name Case Mismatch
+
+FO4's `skeleton.hkx` uses mixed case for bone names (`Spine1`, `Spine2`, `Head`), while the body and head NIFs use uppercase (`SPINE1`, `SPINE2`, `HEAD`). The engine matches bone names case-insensitively, so this causes no problem in game. Tools that merge an HKX skeleton with a NIF mesh must match bones regardless of case, or the result contains duplicate bones with differing capitalization.
 
 ### FaceBones System
 
-Fallout 4 has dual armature system for faces.
+FO4 has a dual-armature system for faces. The face skeleton (`meshes/actors/character/character assets/facebone.hkx`) carries facial expression bones (brow, cheek, jaw, lip, etc.) that are separate from the body skeleton. The engine merges the two skeletons at runtime.
 
-**FaceBones skeleton:** `meshes/actors/character/character assets/facebone.hkx`
-
-**Special bones:**
-- Facial expression bones (brow, cheek, jaw, etc.)
-- Separate from body skeleton
-- Merged at runtime
-
-**Head mesh requirements:**
-- Weighted to **both** body skeleton and FaceBones
-- Complex rigging workflow
-
-**Export challenge:** Blender doesn't natively support dual armatures - requires special export scripts.
+Head meshes are weighted to bones from **both** skeletons. The body skeleton provides the head, neck and eye bones; the facebones skeleton provides the expression bones. PyNifly handles this with a facebones armature flag that controls which skeleton the head mesh exports against.
 
 ### Skin Bones
 
-Fallout 4 has special `_skin` suffix bones.
-
-**Example:** `LArm_Skin`
-
-**Purpose:**
-- Twist/deformation helpers
-- Special parenting behavior
-- Auto-generated from base bones in some cases
-
-**Constraint:** Not fully documented, trial-and-error required.
+FO4 has special `_skin` suffix bones (e.g. `LArm_Skin`). These are twist/deformation helpers that smooth joint bending. Their exact parenting and constraint behavior is not fully documented.
 
 ## Tools
 
 ### PyNifly (Blender Addon)
 
-**Import/export HKX skeletons and animations.**
+Import and export HKX skeletons and animations natively (pure Python, no external tools). Since version 30.0, PyNifly reads and writes Skyrim LE, Skyrim SE, and FO4 HKX files directly.
 
-**Skeleton import:**
-```python
-import bpy
-from io_scene_nifly import pynifly
+**Skeleton:** Import `skeleton.hkx` to create a Blender armature with the correct bone hierarchy, reference pose, and ragdoll data. Export writes the armature back to HKX.
 
-pynifly.import_hkx_skeleton('skeleton.hkx')
-```
+**Animation:** Import reads an animation HKX and creates a Blender action on the armature. Export evaluates the action's bone poses and writes an HKX file. Per-action settings (Dope Sheet sidebar, "PyNifly" panel) control:
 
-**Animation export:**
-- Blender action → HKX animation
-- Supports bone animation only (no morph/shape keys)
-- Applies Havok compression on export
+- **Blend hint** — Normal or Additive (round-trips `blendHint`)
+- **Tracks** — All (every bone) or Keyed (only bones with F-curves; produces a partial animation)
+- **Compression** — Spline, Lossless, or Uncompressed
+- **Root motion** — Game default, Reference frame, or Root bone (round-trips `hkaDefaultAnimatedReferenceFrame`)
+- **Rotation bits** — 40 or 48 (spline quaternion quantization width)
 
-See [PyNifly Animation Workflow](../tools/pynifly/animations.md) [TBD].
+**Supported formats:** spline compressed, lossless compressed (FO4), interleaved uncompressed (Skyrim). Additive and partial animations round-trip. Annotation tracks (pose markers) round-trip. Paired-animation sync offsets round-trip as a cone-shaped Empty.
+
+See [PyNifly overview](../tools/pynifly/overview.md).
 
 ### Havok Content Tools (HCT)
 
@@ -552,28 +580,13 @@ See [PyNifly Animation Workflow](../tools/pynifly/animations.md) [TBD].
 
 ### hkxpack / hkxcmd
 
-**Community tools** for HKX conversion.
+Community tools for HKX ↔ XML conversion.
 
-**hkxcmd (older):**
-- Convert HKX ↔ XML
-- Edit in XML, convert back
-- Fragile, version-specific
+**hkxcmd:** Converts HKX to XML and back. Skyrim LE/SE only; does not handle FO4. Useful for reading and structurally editing HKX files (adding bones, editing behavior graphs). See [XML Representation](#xml-representation) for the precision caveats of round-tripping through XML.
 
-**hkxpack (newer):**
-- Python-based HKX packer/unpacker
-- More reliable than hkxcmd
-- Supports LE/SE/FO4 formats
+**hkxpack:** Python-based HKX packer/unpacker. Supports LE/SE/FO4 formats. More reliable than hkxcmd for cross-version work.
 
-**Usage:**
-```powershell
-# Unpack HKX to XML
-hkxpack unpack animation.hkx
-
-# Edit animation_unpacked.xml
-
-# Repack XML to HKX
-hkxpack pack animation_unpacked.xml animation_new.hkx
-```
+**Note:** PyNifly (since 30.0) reads and writes all three games' HKX formats natively and no longer uses hkxcmd. For Blender-based animation workflows, hkxcmd is no longer needed. These tools remain useful for behavior-graph editing and for non-Blender pipelines.
 
 ### NifSkope
 
@@ -612,31 +625,19 @@ hkxpack pack animation_unpacked.xml animation_new.hkx
    - Add to behavior graph (or use animation replacer mod)
 5. **Iterate:** Adjust timing, transitions
 
-### Converting LE → SE
+### Converting LE ↔ SE
 
-**Skeleton:** Usually compatible (same hk_2010.2.0-r1)
+LE and SE both use `hk_2010.2.0-r1`. The only difference is pointer size (4 bytes for LE, 8 for SE). PyNifly imports either and exports to the correct pointer size based on the reference skeleton's format. The game engine handles the other edition's pointer width, so in practice most LE animations work in SE and vice versa.
 
-**Animations:** Usually compatible
+### Converting LE/SE ↔ FO4
 
-**If issues:** Re-export from source (FBX/Blender) with SE settings.
+LE/SE (`hk_2010`) and FO4 (`hk_2014`) are structurally incompatible — different class hashes, different section layouts, different pointer sizes and fixup conventions. Direct file copying does not work.
 
-### Converting LE/SE → FO4
+**With PyNifly:** Import the animation in Blender (PyNifly auto-detects the source format), set the target game's reference skeleton on the armature, and export. PyNifly writes the correct format for the target game.
 
-**Required:** Convert with hkxpack or HCT (different Havok version).
+**With hkxpack:** Unpack to XML and repack for the target format. See the XML precision caveats in [XML Representation](#xml-representation).
 
-**Process:**
-```powershell
-# Unpack LE/SE animation
-hkxpack unpack skyrim_anim.hkx
-
-# Repack for FO4
-hkxpack pack skyrim_anim_unpacked.xml fo4_anim.hkx --fallout4
-```
-
-**Limitations:**
-- Some features not cross-compatible
-- Ragdoll data may need adjustment
-- Test thoroughly
+**Limitations:** Bone names and skeleton structure differ between games. An animation authored for Skyrim's `NPC Spine [Spn0]` needs its tracks remapped to FO4's `Spine1`. This remapping is manual.
 
 ## Common Issues
 
