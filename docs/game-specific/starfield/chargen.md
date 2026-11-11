@@ -832,6 +832,17 @@ uses `VNAM`, the `LNAM` beside it is only a **label**. `ComplexGroup_FaceSkinTon
 has `LNAM 'male_af_md1'` with `VNAM 'SimpleGroup_FaceSkinTones_male_af_md1'`, and a
 bare `male_af_md1` matches no record at all.
 
+⚠️ **A `VNAM` reference is matched against the target's `EDID`, not built from its
+`TNAM`.** Vanilla can't show the difference, because wherever a `VNAM` points, the target's
+`EDID` is exactly `<Prefix>_` + `TNAM`. A mod can break that. One fox race had
+13 per-tone dermaesthetic groups with `TNAM`s `chargen_FSFFoxDermaestheticSkinTone0`…`12`
+but zero-padded `EDID`s (`…SkinTone01`…`09`). Its `Chargen_Dermaesthetic` filter
+pointed at `SimpleGroup_chargen_FSFFoxDermaestheticSkinTone1`…`9`, the `TNAM` form. In the
+character creator, tones 2–10 offered **no dermaesthetic options at all**, while tones 1 and
+11–13, whose `EDID`s happened to match, worked. Pointing the filter's `VNAM`s at the real
+`EDID`s fixed every tone, with nothing else changed. Keep each group's `EDID` equal to
+`<Prefix>_` + `TNAM` and either rule finds it.
+
 **Modulation groups are reached almost exclusively from Complex Groups** — 1,684 of
 the 1,726 are referenced that way (mostly the creature/biome color sets). **No NPC
 ever names a Modulation group directly**: of all vanilla NPC tint entries, 20,751
