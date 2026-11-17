@@ -306,6 +306,16 @@ A shipped custom race puts copies in **both** its own `meshes\actors\<race>\char
 Since the lookup is name-based rather than record-based, shipping both locations is the low-cost way
 to satisfy whichever path the CK and the runtime each use.
 
+What the published Felid race ships, measured from `FelidRace - Main.ba2`:
+
+- `felidracefacialboneregionsmale.txt` and `felidracefacialboneregionsmapping.csv`, in both
+  `meshes\actors\felid\characterassets\` and `meshes\actors\human\characterassets\`. All four
+  files are **byte-identical to vanilla's** human male `.txt` and `.csv`, only renamed.
+- **No female `.txt`** in either folder.
+- `meshes\actors\felid\characterassets\` is also the male **skeleton** folder (the race's male
+  `ANAM`). Its `skeleton.nif` and `skeleton_facebones.nif` are byte-identical copies of the
+  SF Extended Skeleton mod's (version 1.3). The female `ANAM` stays on the human skeleton.
+
 ### `…Mapping.csv` schema
 
 First column is unnamed and holds the bone name; the remaining nine columns are the face regions.
@@ -326,6 +336,18 @@ Vanilla human has **48 bone rows**. A bone may split across regions, and a bone 
 
 UTF-8 JSON, CRLF line endings, **no BOM** (all three vanilla `.txt` files start `{`; it's the
 `…Mapping.csv` that has a BOM). Top level is `{"Constraints": null, "Regions": [...]}`.
+
+To write a file that matches vanilla byte for byte, follow JsonCpp's styled output:
+
+- 3-space indent, one key or array element per line;
+- `" : "` between key and value, and a CRLF after the closing `}`;
+- integers written as integers (`0`, not `0.0`);
+- floats at 17 significant digits (`%.17g`) with trailing zeros trimmed, so
+  `-0.22905600070953369` and `0.164109006524086`.
+
+A writer following these rules reproduces both vanilla `.txt` files exactly. A general-purpose
+JSON serializer won't: Python's `json` writes `-0.2290560007095337`, for example. The game may
+well accept either; the rules matter when you want a clean byte diff against vanilla.
 
 ```json
 { "ID": 26, "Name": "Ears", "SculptRegion": true,

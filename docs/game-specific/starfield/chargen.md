@@ -217,8 +217,14 @@ morphs in the race's `FacialBoneRegions` file, which uses the identical names. �
 how an NPC drives both.
 
 A custom race authors its own `MPGN`/`MPGM` + `FMRI`/`FMRU` and its own skin-tone AVM groups
-(`BSTT`/`HSTT`/`FSTT`). Keep the two halves consistent: a phenotype named `X` implies morph keys
-`X_Cheeks`, `X_Nose` and so on, and a region `ID` that exists in the `FacialBoneRegions` file.
+(`BSTT`/`HSTT`/`FSTT`). Each `FMRI` row must name a region `ID` that exists in the
+`FacialBoneRegions` file.
+
+⚠ **`<phenotype>_<region>` is vanilla's naming convention, not an engine requirement.** Morph-group
+members are plain key names. The published Felid race keeps `HumanRace`'s phenotype table
+unchanged and names its keys after species: `Tiger_Cheeks`, `Jaguar_Jaw`, `PointedEars_Ears`. None of
+them composes from a phenotype, and its creator offers them per region all the same (see §3,
+"What shipped custom races actually do").
 
 ### Head Parts and Bone Modifiers (per gender)
 ```
@@ -638,7 +644,24 @@ its per-species head shapes in the **chargen `morph.dat`** — its head chargen 
 carries 29 keys including `Tiger_Cheeks`, `Jaguar_Jaw`, `SnowLeopard_Nose`,
 `PointedEars_Ears`, matching the race's `MPGM` morph-group members one-for-one, and NPCs
 select them via `BMPN`/`BMPV`. Its `FacialBoneRegions` files are a renamed copy of the
-vanilla human ones, phenotype names and all. The cost shows up exactly where the table
+vanilla human ones, phenotype names and all.
+
+The rest of its face setup follows the same rule: it changes the vertex morphs and keeps
+everything bone-side human. Measured 2026-11-17:
+
+- **Phenotype table:** the `FMRI`/`FMSR` table, both sexes, is `HumanRace`'s exactly: the same 9
+  phenotypes and 11 sculpt regions per sex, with the same IDs, names and order.
+- **Linked races:** Morph Race (`NAM8`), Armor Race (`RNAM`) and Subgraph Template Race (`SRAC`)
+  are all `HumanRace`.
+- **Face skin tones:** its `FSTT` complex group lists only `male_default` and `female_default`, with
+  no entry for any of the 9 phenotypes. It runs in game, though the CK's validator rejects a
+  phenotype missing from this group (§4).
+- **Face maps:** it ships no per-phenotype `_normal`/`_rough`/`_ao` maps in its `FCTP`, only
+  `<sex>_default` ones.
+- **Bones files and skeleton:** only a male bones file, beside its own copy of the skeleton
+  ([Creation Kit §8](creation-kit.md#8-the-facialboneregions-files-schema-verified)).
+
+The cost shows up exactly where the table
 predicts: its eyebrow chargen morph re-authors seven of the same keys (`Tiger_Forehead`,
 `Jaguar_Forehead`, `SnowLeopard_Nose`, …) so brows track the species head shape.
 
