@@ -38,6 +38,7 @@ Where a game diverges from the shared formats above, it gets its own section fro
 - **[Fallout 4](game-specific/fallout4/fo4-overview.md)** - 64-bit Creation Engine: BGSM/BGEM materials, mesh segments, connect points, BA2 archives, ESL plugins:
   - **[Connect Points](game-specific/fallout4/connect-points.md)** - runtime mesh attachment points
   - **[Dismemberment](game-specific/fallout4/dismemberment.md)** - limb severing (BSSubIndexTriShape segments, `.ssf`)
+  - **[Cloth](game-specific/fallout4/cloth.md)** - `BSClothExtraData` hk_2014 packfile, class layouts, formulas, transfer motion
 - **[Skyrim](game-specific/skyrim/skyrim-overview.md)** - LE (32-bit, NiTriShape) and SE (64-bit, BSTriShape); shared formats with per-edition differences
 
 ### 🛠️ [Tools](tools/pynifly/overview.md)

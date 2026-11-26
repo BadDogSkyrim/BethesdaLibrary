@@ -27,5 +27,6 @@ Fallout 4 differences.
 
 - **[Connect Points](connect-points.md)** — named attachment points for snapping one mesh onto another at runtime (weapon mods, workshop objects).
 - **[Dismemberment](dismemberment.md)** — runtime limb severing via `BSSubIndexTriShape` segments and the `.ssf` segment file.
+- **[Cloth](cloth.md)** — `BSClothExtraData`: the hk_2014 Havok cloth packfile, its class layouts, the rules that tie its values together, transfer motion.
 
 _Draft 2026-07-10 — not yet reviewed_

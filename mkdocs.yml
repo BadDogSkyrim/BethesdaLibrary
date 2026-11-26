@@ -84,6 +84,7 @@ nav:
       - Overview: game-specific/fallout4/fo4-overview.md
       - Connect Points: game-specific/fallout4/connect-points.md
       - Dismemberment: game-specific/fallout4/dismemberment.md
+      - Cloth: game-specific/fallout4/cloth.md
     - Starfield:
       - Overview: game-specific/starfield/starfield-overview.md
       - Meshes (NIF + .mesh): game-specific/starfield/meshes.md
