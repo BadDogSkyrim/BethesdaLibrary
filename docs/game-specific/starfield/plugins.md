@@ -76,15 +76,38 @@ Starfield replaces the single ESL concept with a **three-tier master model**. Ti
 Notes:
 - **A plugin cannot be both Small and Medium.** Convert with LOOT / xEdit "compact FormIDs" only when record counts fit the tier.
 - Local FormIDs for new records in a full master conventionally start at `0x000800` (CK reserves the low range), same as prior games.
+- **In a small master, object IDs `0x800`–`0xFFF` are a hard limit, not a convention.** The 12-bit object field cannot hold a larger ID. A tool that numbers its new records after the highest ID it has seen (for example, after an override of a vanilla record such as `0x3D9B0`) writes IDs the Creation Kit and the engine read as records in other plugins. xEdit shows such a reference as the wrong record type (seen 2026-11-26: an NPC's hair `PNAM` shown as a `REFR`). Renumber the plugin's own records into `0x800`–`0xFFF` and fix every reference to them.
 - `.esm` vs `.esp` still only affects **load-order family** (`.esm` before `.esp`); the tier flags drive FormID resolution. In practice Starfield mods ship `.esm` (often small- or medium-flagged). An `.esp` with no flag is a plain full-load-order plugin.
 - **Blueprint master** (`0x800`) is a Starfield-specific master used for ship blueprints; not relevant to a race mod.
-- **Pitfall for tools ported from Fallout 4:** `[FO4]`'s light flag is `0x200`, which in Starfield means **Update**. A script library that sets "light" the Fallout 4 way writes an Update plugin, not a small one. Seen in esplib (2026-10-16); patch the TES4 flags to `0x100` after saving. Shipped small masters carry `0x101` (`FSFPlayer_FOX.esm`) or `0x181` (`Constellation.esm`).
+- **Pitfall for tools ported from Fallout 4:** `[FO4]`'s light flag is `0x200`, which in Starfield means **Update**. A script library that sets "light" the Fallout 4 way writes an Update plugin, not a small one. Seen in esplib (2026-10-16). esplib commit `6870a57` (2026-11-26) fixed this: it now reads and writes the Starfield Small (`0x100`) and Medium (`0x400`) flags. With an older esplib, patch the TES4 flags to `0x100` after saving. Shipped small masters carry `0x101` (`FSFPlayer_FOX.esm`) or `0x181` (`Constellation.esm`).
 - **A small master's console form ID** is `FE` + its 3-hex-digit small slot + the 3-hex-digit object ID. The slot counts the small masters that load before it, in load order. New records start at object ID `0x800`, so a plugin's first record is e.g. `FE006800` at slot 6.
 
 **Worked FormID examples:**
 - `0x0000347D` — `HumanRace` in `Starfield.esm` (master index `00`).
 - `0xFExxx7A2` — a record in a small (light) master; middle 12 bits pick the light plugin.
 - `0xFD030044` — record `0x0044` in the medium master at medium-index `03`.
+
+### 1.3 FormIDs inside a plugin file: masters numbered by kind
+
+The FormIDs in §1.2 are load-order (console) FormIDs. A plugin file stores its references a different way: the high byte refers to the plugin's own master list (`MAST` subrecords in the `TES4` header). `[FO4]` `[SSE]` use the master's **position** in that list, and the plugin's own records use the number of masters. Starfield numbers the masters **by kind**:
+
+| Reference to | High bits written in the file | Number counts |
+|---|---|---|
+| a full master | `NN` + 24-bit object ID | full masters only, in master-list order: `00`, `01`, … |
+| the plugin's own records | `NN` = the **number of full masters** | — (also for a small or medium plugin) |
+| a small master | `FE` + 12-bit small number + 12-bit object ID | small masters only, in master-list order |
+| a medium master | `FD` + 8-bit medium number + 16-bit object ID | medium masters only, in master-list order |
+
+The Creation Kit and xEdit read and write this numbering. Verified 2026-11-26 from the raw bytes of plugins the Creation Kit wrote:
+
+- `AllVehiclesHaveStorage.esm` has masters `Starfield.esm` (full) and `sfbgs004.esm` (small). Its own records are `01xxxxxx`, the same as with one full master.
+- `GSN-World.esm` has masters `Starfield.esm` (full), `GSN` (small), `SFBGS008.esm` (small) and `SFBGS003.esm` (medium). Its own records are `01xxxxxx`, and its references to `GSN` are `FE000838` and up.
+- `CM-NPC Morphs.esm` overrides `SFBGS003.esm`'s NPC `SFBGS003_Tank` (object `0xE99`) as `FD000E99`.
+- Bethesda's small `SFBGS047.esm` writes its own records as `FE001xxx`, after one small master. That is a second way to write own records. Read both ways; write the full-master count.
+
+**Pitfall for tools ported from Fallout 4:** a tool that writes master positions is correct only until the first small or medium master in the master list. After that master, every full-master reference and every own record points at the wrong plugin, and every reference into the small or medium master is wrong too. Seen 2026-11-26 in esplib (fixed in commit `6870a57`) and in FSFTools: a furrifier output with masters `[Starfield, FSF, FSFHair (small), SFBGS003 (medium), SFBGS00D, …]` wrote its NPCs' hair, in `FSFHair.esm`, as `02000xxx`. xEdit and the Creation Kit read those references as records in `SFBGS00D.esm` (xEdit showed `[NAVM:020008B4]`). References to `Starfield.esm` and `FSF.esm` were correct because those masters come before the first small master.
+
+To encode a reference, a tool must know the kind of each master, so it must read each master's `TES4` flags. A plugin's file alone does not tell you its masters' kinds.
 
 ---
 

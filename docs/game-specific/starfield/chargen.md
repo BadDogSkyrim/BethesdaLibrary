@@ -926,6 +926,15 @@ type needs a branch in the colour group to match. Every brow part names vanilla
 So a race needs its own group only where its artwork demands one, and `AVMP` (see
 above) is how a new branch or option joins a vanilla group instead of replacing it.
 
+**Beards work the same way as brows.** A facial-hair part whose `NAM2` names a new
+colour group gets that group's colours only when `FacialHairColor` has an entry for it:
+an `LNAM` with the `NAM2` value, a `VNAM` with the Simple group's EDID, and an `NNAM` of
+`ffffffff`, added through an `AVMP` child (`ComplexGroup_FacialHairColor_<Race>_AVMDEXT`)
+with its `ITMC` count raised. Without the entry, the Creation Kit and the engine do not
+use the Simple group, and the part does not take its colours. They give no warning.
+Verified in game 2026-11-26: a beard colour group that had a Simple group but no
+`FacialHairColor` entry took its colours after the entry was added.
+
 Skin tones work differently again: the race names its groups in `BSTT`/`HSTT`/`FSTT`
 and indexes them positionally with `STON`, so the option *names* there carry no
 meaning. That whole mechanism is §4.5.

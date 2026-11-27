@@ -249,6 +249,22 @@ count) will mismatch any head with UV seams. **Any exporter must emit the morph 
 vertex count/order the `.mesh` uses** — duplicating each vertex's delta wherever the mesh splits it.
 (The vanilla morph.dat vertex count equals the vanilla `.mesh` render-vertex count for the same head.)
 
+### A head part is invisible in the CK, with no error
+
+Cause: the head part's `MRPH` record names a morph folder that does not exist. The `HDPT`'s `MNAM`
+points to an `MRPH` record, and that record's `TCMP` (chargen morphs) and `TMPP` (performance morphs)
+name folders under `meshes\morphs\` that hold a `morph.dat` (see [chargen §3](chargen.md#3-morphs-mrph-record-and-morphdat-geometry)). If a path is wrong, the CK
+draws nothing for the head part. It writes no warning to `EditorWarnings.txt`. The `.nif`, `.mesh`
+and morph files can all be correct.
+
+Seen 2026-11-25: five beard and ruff head parts were invisible because their `TCMP` read
+`…\Male\Cargen\…` instead of `…\Male\Chargen\…`. Correcting `TCMP` made them show.
+
+To find the problem:
+
+1. Follow the head part's `MNAM` to its `MRPH` record.
+2. For each of `TCMP` and `TMPP`, check that `<path>\morph.dat` exists in the mod's data folder or in an archive.
+
 ---
 
 ## 6. The FaceGen crash (null head geometry)
