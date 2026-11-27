@@ -101,6 +101,12 @@ The actual keyframe data: arrays of position keys, rotation keys, and scale keys
 | `NiPSysEmitterCtlr` | Particle emitter | Particle birth rate, lifetime |
 | `NiPSysModifierActiveCtlr` | Particle modifier | Toggle modifier on/off over time |
 
+### Visibility keys (`NiBoolData`)
+
+A `NiVisController` reads a `NiBoolInterpolator`. The interpolator holds a fixed value, or points at a `NiBoolData` of keys: a key count, a key type, then a time (float) and a value (byte) for each key.
+
+**The key type must be constant (5, `CONST_KEY`).** Every `NiBoolData` in vanilla Fallout 4 uses it: 5,241 blocks in 812 NIFs. The engine has no reader for linear bool keys (type 1), although their bytes are laid out the same. A NIF with one crashes the game while the engine loads it (an access violation calling a null pointer, from `NiBoolInterpolator::LoadBinary`).
+
 ## Text Keys (Events)
 
 Sequences can embed named events that fire at specific times. Useful for triggering sounds, scripts, or game logic in sync with the animation.
@@ -126,6 +132,17 @@ A typical Skyrim door NIF contains:
 The Papyrus `Activate()` call (or behavior graph) selects a sequence by name and plays it. The engine handles transitioning between sequences — usually by halting the current one and starting the new.
 
 Activators (ACTI), furniture (FURN), and movable statics (MSTT) can all use the same pattern.
+
+### Fallout 4: sequences played by a behavior graph
+
+In Fallout 4 an animated object's sequences are played by a Havok behavior graph. The NIF's `BSBehaviorGraphExtraData` names the project file (the vault gear door: `Interiors\Vault\Doors\VltGearDoor\VltGearDoor01.hkx`, in `Fallout4 - Animations.ba2`). The behavior (`Behaviors\Behavior.hkx` beside it) maps **events** to sequences, and the events are not always the sequence names: the gear door's sequences are `Stage0`–`Stage3`, and its events are `stage1`–`stage4` and `reset`.
+
+To play one from the console:
+
+1. Select the object: click it, or `prid <reference ID>`.
+2. Send the event: `sae <event>` (SendAnimEvent), for example `sae stage2` to open the gear door.
+
+The console prints "The event was not processed by the graph" when the graph's current state has no transition for that event. The Fallout 4 console has no `playgamebryoanimation` command (Skyrim's).
 
 ## Older Controller Flow (Pre-Manager)
 
@@ -162,6 +179,9 @@ NifSkope is the primary tool:
 - Sequence name doesn't match what the engine expects (case-sensitive — `"Open"` ≠ `"open"`)
 - ControlledBlock target node name doesn't match an actual `NiNode` in the NIF
 - `NiControllerManager` not at the root, or missing entirely
+
+### Game crashes loading a NIF with visibility animation (Fallout 4)
+- A `NiBoolData` has linear keys (type 1). Write constant keys (type 5): see [Visibility keys](#visibility-keys-nibooldata).
 
 ### Animation plays once then freezes
 - Cycle type is `CYCLE_CLAMP` — change to `CYCLE_LOOP` for continuous motion
